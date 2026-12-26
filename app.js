@@ -1,3 +1,8 @@
+// 8x8 pixel icons
+const ART={Photos:'ff,81,85,81,91,bb,ff,ff',Videos:'00,fe,cf,ef,fe,cf,fe,00',Docs:'7c,46,47,5d,41,5d,41,7f',Notes:'7e,ff,42,5a,42,5a,42,7e',Projects:'3c,24,ff,ff,e7,ff,ff,ff',add:'18,18,18,ff,ff,18,18,18',note:'06,0f,1f,3e,7c,f8,f0,e0',more:'ee,ee,ee,00,ee,e4,ee,00',less:'00,00,00,ff,ff,00,00,00',down:'18,18,18,ff,7e,3c,18,ff',up:'ff,18,3c,7e,ff,18,18,18'};
+function pix(n,size){const t=document.createElement('template');const p=ART[n].split(',').map((r,y)=>[...parseInt(r,16).toString(2).padStart(8,'0')].map((v,x)=>v==='1'?'M'+x+' '+y+'h1v1h-1z':'').join('')).join('');t.innerHTML='<svg class="pix" viewBox="0 0 8 8" width="'+size+'" height="'+size+'" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="'+p+'"/></svg>';return t.content.firstChild}
+document.querySelectorAll('[data-i]').forEach(e=>e.prepend(pix(e.dataset.i,16)));
+const label=(b,n,t)=>b.replaceChildren(pix(n,16),t);
 const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Projects'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Projects:'🧰'};
 let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
 try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
@@ -31,7 +36,7 @@ function draw(){
   const q=$('#search').value.toLowerCase();
   const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&i.name.toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
-    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(icons[i.cat]);
+    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(pix(i.cat,32));
     b.append(el('small',{textContent:i.name}));return b});
   while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
@@ -50,7 +55,7 @@ function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(
 $('#backup').onclick=async()=>{
   const btn=$('#backup');
   if(!items.length){say('Nothing to back up yet.');return}
-  if(!confirm('Back up everything in Inventory into one file?'))return;
+  if(!await ask('Back up everything in Inventory into one file?'))return;
   btn.textContent='Packing…';say('Making backup…');
   let f;
   try{
@@ -61,8 +66,8 @@ $('#backup').onclick=async()=>{
       out.push(o);
     }
     f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
-  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
-  btn.textContent='⇩ Backup';
+  }catch(x){label(btn,'down','Backup');say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
+  label(btn,'down','Backup');
   const d=$('#dlg'),msg=el('p',{textContent:'Backup is ready. Save it to your Files?',role:'status'});
   const close=()=>{d.close();d.replaceChildren()};
   const sure=el('button',{textContent:'Sure',onclick:async()=>{
@@ -125,7 +130,7 @@ $('#file').onchange=async e=>{
     try{await write(s=>s.put({id:newId(),name:names[n],blob:f,cat}))}catch(x){failed++}
   }
   tab='All';load();
-  if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
+  if(failed)setTimeout(()=>say(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
   else sound([523,659,784]);
 };
 
@@ -222,3 +227,11 @@ document.addEventListener('touchend',e=>{
   e.preventDefault();
   const b=e.target.closest('button,label');if(b)b.click();
 },{passive:false});
+
+function ask(text){return new Promise(done=>{
+  const d=$('#dlg'),end=v=>{d.close();d.replaceChildren();done(v)};
+  const no=el('button',{textContent:'Close',autofocus:true,onclick:()=>end(false)}),row=el('div',{className:'row'});
+  row.append(el('button',{textContent:'OK',onclick:()=>end(true)}),no);
+  d.oncancel=e=>{e.preventDefault();end(false)};
+  d.replaceChildren(el('p',{textContent:text}),row);d.showModal();
+})}

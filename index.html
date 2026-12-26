@@ -39,11 +39,24 @@ dialog img,dialog video{width:100%;max-height:42vh;object-fit:contain;margin-top
 button.slot{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .slot img{pointer-events:none}
 .slot.picked{border-color:#fff;filter:brightness(1.15)}
-.slot.picked::after{content:'✓';position:absolute;top:2px;right:2px;width:22px;height:22px;font-size:16px;line-height:22px;background:#ffd45c;color:#2a1608}
+.slot.picked::after{content:'';position:absolute;top:2px;right:2px;width:22px;height:22px;font-size:16px;line-height:22px;background:#ffd45c;color:#2a1608}
 #bar{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:#3b2313;border-top:3px solid #ffd45c;text-align:center}
 #bar[hidden]{display:none}#bar p{margin:0}#bar .row{gap:5px;margin-top:8px}#bar button{padding:9px 2px}
 body.selecting main{padding-bottom:130px}
 .names{max-height:45vh;overflow-y:auto}.names label{display:block;margin-top:10px}
+/* pixel revamp */
+body{-webkit-font-smoothing:none}
+button,input,select,textarea,.btn{font-family:'Pixelify Sans',monospace;-webkit-appearance:none;appearance:none;border-radius:0}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;width:12px;height:12px;background:#ffd45c}
+select{background-image:linear-gradient(45deg,transparent 50%,#ffd45c 50%),linear-gradient(135deg,#ffd45c 50%,transparent 50%);background-position:right 16px top 50%,right 8px top 50%;background-size:8px 8px;background-repeat:no-repeat}
+.pix{vertical-align:-2px;margin-right:6px;filter:drop-shadow(2px 2px 0 #0008)}
+.slot .pix{margin:0;color:#ffd45c}
+h1{text-align:center;letter-spacing:3px;padding:8px;background:#8a5a2e;border:4px solid #2a1608;box-shadow:inset 4px 4px 0 #fff4,inset -4px -4px 0 #0006,0 5px 0 #0008}
+#stats{text-align:center;margin:12px 0 4px}
+.panel{padding:12px;border:4px solid #2a1608;outline:3px solid #c98d3f}
+.row{gap:10px}
+::-webkit-scrollbar{display:none}
+.slot.picked::after{width:18px;height:18px;clip-path:polygon(0 50%,20% 50%,20% 65%,40% 65%,40% 50%,60% 50%,60% 30%,80% 30%,80% 10%,100% 10%,100% 40%,80% 40%,80% 60%,60% 60%,60% 80%,40% 80%,40% 95%,20% 95%,20% 80%,0 80%);background:#ffd45c}
 </style>
 </head>
 <body>
@@ -53,11 +66,11 @@ body.selecting main{padding-bottom:130px}
 <input id="search" type="search" placeholder="Search items" aria-label="Search items">
 <nav id="tabs"></nav>
 <div class="panel"><div id="grid"></div></div>
-<div class="row"><button id="backup">⇩ Backup</button><label class="btn">⇧ Restore<input id="restore" type="file" accept=".json,application/json" hidden></label></div>
-<div class="row"><button id="more">▦ More slots</button><button id="less">▢ Fewer slots</button></div>
+<div class="row"><button id="backup" data-i="down">Backup</button><label class="btn" data-i="up">Restore<input id="restore" type="file" accept=".json,application/json" hidden></label></div>
+<div class="row"><button id="more" data-i="more">More slots</button><button id="less" data-i="less">Fewer slots</button></div>
 <div class="row">
-<label class="btn">＋ Add files<input id="file" type="file" multiple hidden></label>
-<button id="note">✎ New note</button>
+<label class="btn" data-i="add">Add files<input id="file" type="file" multiple hidden></label>
+<button id="note" data-i="note">New note</button>
 <button id="mute" aria-label="Sound on or off"><svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg></button>
 </div>
 </main>
