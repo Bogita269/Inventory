@@ -133,7 +133,7 @@ function view(i){
     if(!sure){sure=true;del.textContent='Sure?';return}
     try{await write(s=>s.delete(i.id));sound([200,120]);close();load()}catch(x){msg.textContent='Could not delete.'}
   });
-  const row=el('div',{className:'row'});row.append(save,exp,del,btn('Close',close));
+  const row=el('div',{className:'row'});const shut=btn('Close',close);shut.autofocus=true;row.append(save,exp,del,shut);
   d.oncancel=e=>{e.preventDefault();close()};
   d.replaceChildren(name,cat,media,row,msg);d.showModal();
 }
