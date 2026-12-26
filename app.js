@@ -1,5 +1,6 @@
 const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Projects'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Projects:'🧰'};
-let db,items=[],tab='All',urls=[],ac,muted=false;
+let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
+try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
 const el=(t,p)=>Object.assign(document.createElement(t),p);
 const say=m=>$('#stats').textContent=m;
 function sound(notes){
@@ -10,7 +11,12 @@ function sound(notes){
     notes.forEach((f,n)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+n*.07;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.1)});
   }catch(e){}
 }
-document.addEventListener('click',e=>{if(e.target.closest('button,.btn'))sound([220])},true);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,.btn');
+  if(!b||e.target.tagName==='INPUT')return;
+  const t=b.textContent;
+  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='more'?[262,330,392,523]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
+},true);
 const req=indexedDB.open('inventory',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('items',{keyPath:'id'});
 req.onsuccess=()=>{db=req.result;load()};
@@ -27,12 +33,13 @@ function draw(){
     const b=el('button',{className:'slot '+i.cat,onclick:()=>view(i)});b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
     if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(icons[i.cat]);
     b.append(el('small',{textContent:i.name}));return b});
-  while(slots.length<20||slots.length%4)slots.push(el('div',{className:'slot'}));
+  while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
 }
 const newId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
+$('#more').onclick=()=>{extra+=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
 $('#search').oninput=()=>draw();
-$('#mute').onclick=()=>{muted=!muted;$('#mute').textContent=muted?'🔇':'🔊'};
+$('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
 $('#file').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';let failed=0;
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
