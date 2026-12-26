@@ -15,7 +15,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button,.btn');
   if(!b||e.target.tagName==='INPUT')return;
   const t=b.textContent;
-  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
+  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='backup'?[392,523,659]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
 },true);
 const req=indexedDB.open('inventory',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('items',{keyPath:'id'});
@@ -43,6 +43,43 @@ $('#less').onclick=()=>{
   const need=Math.max(0,Math.ceil((items.length-20)/4)*4);
   if(extra-4<need){say('Those slots are in use. Delete or move items first.');return}
   extra-=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
+
+function toB64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)})}
+function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);return new Blob([u],{type})}
+$('#backup').onclick=async()=>{
+  if(!items.length){say('Nothing to back up yet.');return}
+  try{
+    say('Making backup…');
+    const out=[];
+    for(const i of items){
+      const o={id:i.id,name:i.name,cat:i.cat};
+      if(i.blob){o.type=i.blob.type;o.data=await toB64(i.blob)}else o.text=i.text;
+      out.push(o);
+    }
+    const f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){
+      try{await navigator.share({files:[f]});say('Backup ready. Save it to Files.')}catch(x){if(x.name!=='AbortError')say('Backup failed.');else draw()}
+    }else{
+      const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.');
+    }
+  }catch(x){say('Backup failed. The vault may be too big for one file.')}
+};
+$('#restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(data.app!=='inventory'||!Array.isArray(data.items))throw 0;
+    const have=new Set(items.map(i=>i.id));let n=0;
+    for(const o of data.items){
+      if(have.has(o.id))continue;
+      const item={id:o.id,name:o.name,cat:o.cat};
+      if(o.data!==undefined)item.blob=fromB64(o.data,o.type);else item.text=o.text||'';
+      await write(s=>s.put(item));n++;
+    }
+    if(data.extra>extra){extra=data.extra;try{localStorage.setItem('extraSlots',extra)}catch(x){}}
+    load();say('Restored '+n+' items.');
+  }catch(x){say('That is not a valid Inventory backup.')}
+};
 $('#search').oninput=()=>draw();
 $('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
 $('#file').onchange=async e=>{
