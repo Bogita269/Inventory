@@ -31,7 +31,7 @@ function draw(){
   const q=$('#search').value.toLowerCase();
   const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&i.name.toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
-    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(icons[i.cat]);
+    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(el('span',{className:'ico '+i.cat}));
     b.append(el('small',{textContent:i.name}));return b});
   while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
@@ -50,7 +50,6 @@ function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(
 $('#backup').onclick=async()=>{
   const btn=$('#backup');
   if(!items.length){say('Nothing to back up yet.');return}
-  if(!confirm('Back up everything in Inventory into one file?'))return;
   btn.textContent='Packing…';say('Making backup…');
   let f;
   try{
@@ -61,8 +60,8 @@ $('#backup').onclick=async()=>{
       out.push(o);
     }
     f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
-  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
-  btn.textContent='⇩ Backup';
+  }catch(x){btn.textContent='Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
+  btn.textContent='Backup';
   const d=$('#dlg'),msg=el('p',{textContent:'Backup is ready. Save it to your Files?',role:'status'});
   const close=()=>{d.close();d.replaceChildren()};
   const sure=el('button',{textContent:'Sure',onclick:async()=>{
@@ -125,7 +124,7 @@ $('#file').onchange=async e=>{
     try{await write(s=>s.put({id:newId(),name:names[n],blob:f,cat}))}catch(x){failed++}
   }
   tab='All';load();
-  if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
+  if(failed)setTimeout(()=>notice(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
   else sound([523,659,784]);
 };
 
@@ -222,3 +221,9 @@ document.addEventListener('touchend',e=>{
   e.preventDefault();
   const b=e.target.closest('button,label');if(b)b.click();
 },{passive:false});
+
+function notice(text){
+  const d=$('#dlg'),ok=el('button',{textContent:'OK',onclick:()=>d.close()});
+  const row=el('div',{className:'row'});row.append(ok);d.oncancel=null;
+  d.replaceChildren(el('p',{textContent:text,role:'alert'}),row);d.showModal();
+}
