@@ -3,8 +3,6 @@ let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
 try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
 const el=(t,p)=>Object.assign(document.createElement(t),p);
 const say=m=>$('#stats').textContent=m;
-const types={mov:'video/quicktime',mp4:'video/mp4',m4v:'video/x-m4v',webm:'video/webm','3gp':'video/3gpp',avi:'video/x-msvideo',mkv:'video/x-matroska',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
-const typeOf=f=>f.type||types[f.name.split('.').pop().toLowerCase()]||'';
 function sound(notes){
   if(navigator.vibrate)navigator.vibrate(12);
   if(muted)return;
@@ -96,19 +94,15 @@ $('#restore').onchange=async e=>{
 $('#search').oninput=()=>draw();
 $('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
 $('#file').onchange=async e=>{
-  const files=[...e.target.files];e.target.value='';let failed=0,why='';
+  const files=[...e.target.files];e.target.value='';let failed=0;
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   for(const f of files){
     say('Saving '+f.name+'…');
-    const type=typeOf(f),cat=type.startsWith('image/')?'Photos':type.startsWith('video/')?'Videos':'Docs';
-    try{
-      // Copy the bytes first: iPhone can fail to save a picked file directly.
-      const blob=new Blob([await f.arrayBuffer()],{type});
-      await write(s=>s.put({id:newId(),name:f.name,blob,cat}));
-    }catch(x){failed++;why=f.name+': '+((x&&(x.name||(x.target&&x.target.error&&x.target.error.name)))||'save failed')}
+    const cat=f.type.startsWith('image/')?'Photos':f.type.startsWith('video/')?'Videos':'Docs';
+    try{await write(s=>s.put({id:newId(),name:f.name,blob:f,cat}))}catch(x){failed++}
   }
   tab='All';load();
-  if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Keep the originals. Reason: '+why),100);
+  if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
   else sound([523,659,784]);
 };
 $('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
