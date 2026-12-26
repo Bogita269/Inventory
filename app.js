@@ -46,29 +46,34 @@ $('#less').onclick=()=>{
 
 function toB64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)})}
 function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);return new Blob([u],{type})}
-let bk=null;
 $('#backup').onclick=async()=>{
   const btn=$('#backup');
-  if(bk){
-    const f=bk;
-    try{
-      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});say('Backup shared. Check Files.')}
-      else{const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.')}
-    }catch(x){if(x.name!=='AbortError')say('Could not open the share sheet. Tap Save backup to try again.');return}
-    bk=null;btn.textContent='⇩ Backup';return;
-  }
   if(!items.length){say('Nothing to back up yet.');return}
+  if(!confirm('Back up everything in Inventory into one file?'))return;
+  btn.textContent='Packing…';say('Making backup…');
+  let f;
   try{
-    btn.textContent='Preparing…';say('Making backup…');
     const out=[];
     for(const i of items){
       const o={id:i.id,name:i.name,cat:i.cat};
       if(i.blob){o.type=i.blob.type;o.data=await toB64(i.blob)}else o.text=i.text;
       out.push(o);
     }
-    bk=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
-    btn.textContent='⇩ Save backup';say('Backup ready. Tap Save backup.');
-  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'))}
+    f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
+  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
+  btn.textContent='⇩ Backup';
+  const d=$('#dlg'),msg=el('p',{textContent:'Backup is ready. Save it to your Files?',role:'status'});
+  const close=()=>{d.close();d.replaceChildren()};
+  const sure=el('button',{textContent:'Sure',onclick:async()=>{
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});say('Backup sent. Check Files.')}
+      else{const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.')}
+      close();
+    }catch(x){msg.textContent=x.name==='AbortError'?'Not saved. Tap Sure to try again.':'Could not open the save screen: '+x.message}
+  }});
+  const row=el('div',{className:'row'});row.append(sure,el('button',{textContent:'Close',onclick:close}));
+  d.oncancel=e=>{e.preventDefault();close()};
+  d.replaceChildren(msg,row);d.showModal();
 };
 $('#restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
