@@ -1,0 +1,146 @@
+const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Projects'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Projects:'🧰'};
+let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
+try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
+const el=(t,p)=>Object.assign(document.createElement(t),p);
+const say=m=>$('#stats').textContent=m;
+const types={mov:'video/quicktime',mp4:'video/mp4',m4v:'video/x-m4v',webm:'video/webm','3gp':'video/3gpp',avi:'video/x-msvideo',mkv:'video/x-matroska',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+const typeOf=f=>f.type||types[f.name.split('.').pop().toLowerCase()]||'';
+function sound(notes){
+  if(navigator.vibrate)navigator.vibrate(12);
+  if(muted)return;
+  try{
+    ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
+    notes.forEach((f,n)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+n*.07;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.1)});
+  }catch(e){}
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button,.btn');
+  if(!b||e.target.tagName==='INPUT')return;
+  const t=b.textContent;
+  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='backup'?[392,523,659]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
+},true);
+const req=indexedDB.open('inventory',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('items',{keyPath:'id'});
+req.onsuccess=()=>{db=req.result;load()};
+req.onerror=()=>say('Storage is blocked. Turn off Private Browsing.');
+function write(fn){return new Promise((ok,no)=>{if(!db)return no();const t=db.transaction('items','readwrite');fn(t.objectStore('items'));t.oncomplete=ok;t.onabort=no})}
+function load(){const r=db.transaction('items').objectStore('items').getAll();r.onsuccess=()=>{items=r.result;draw()}}
+function draw(){
+  const old=urls;urls=[];setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),3000);
+  const mb=items.reduce((n,i)=>n+(i.blob?i.blob.size:i.text.length),0)/1048576;
+  say(items.length+' items, '+mb.toFixed(1)+' MB saved');
+  $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
+  const q=$('#search').value.toLowerCase();
+  const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&i.name.toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
+    const b=el('button',{className:'slot '+i.cat,onclick:()=>view(i)});b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
+    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(icons[i.cat]);
+    b.append(el('small',{textContent:i.name}));return b});
+  while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
+  $('#grid').replaceChildren(...slots);
+}
+const newId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
+$('#more').onclick=()=>{extra+=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
+$('#less').onclick=()=>{
+  if(extra<=0){say('Already at the starting 20 slots.');return}
+  const need=Math.max(0,Math.ceil((items.length-20)/4)*4);
+  if(extra-4<need){say('Those slots are in use. Delete or move items first.');return}
+  extra-=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
+
+function toB64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)})}
+function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);return new Blob([u],{type})}
+$('#backup').onclick=async()=>{
+  const btn=$('#backup');
+  if(!items.length){say('Nothing to back up yet.');return}
+  if(!confirm('Back up everything in Inventory into one file?'))return;
+  btn.textContent='Packing…';say('Making backup…');
+  let f;
+  try{
+    const out=[];
+    for(const i of items){
+      const o={id:i.id,name:i.name,cat:i.cat};
+      if(i.blob){o.type=i.blob.type;o.data=await toB64(i.blob)}else o.text=i.text;
+      out.push(o);
+    }
+    f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
+  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'));return}
+  btn.textContent='⇩ Backup';
+  const d=$('#dlg'),msg=el('p',{textContent:'Backup is ready. Save it to your Files?',role:'status'});
+  const close=()=>{d.close();d.replaceChildren()};
+  const sure=el('button',{textContent:'Sure',onclick:async()=>{
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});say('Backup sent. Check Files.')}
+      else{const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.')}
+      close();
+    }catch(x){msg.textContent=x.name==='AbortError'?'Not saved. Tap Sure to try again.':'Could not open the save screen: '+x.message}
+  }});
+  const row=el('div',{className:'row'});row.append(sure,el('button',{textContent:'Close',onclick:close}));
+  d.oncancel=e=>{e.preventDefault();close()};
+  d.replaceChildren(msg,row);d.showModal();
+};
+$('#restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(data.app!=='inventory'||!Array.isArray(data.items))throw 0;
+    const have=new Set(items.map(i=>i.id));let n=0;
+    for(const o of data.items){
+      if(have.has(o.id))continue;
+      const item={id:o.id,name:o.name,cat:o.cat};
+      if(o.data!==undefined)item.blob=fromB64(o.data,o.type);else item.text=o.text||'';
+      await write(s=>s.put(item));n++;
+    }
+    if(data.extra>extra){extra=data.extra;try{localStorage.setItem('extraSlots',extra)}catch(x){}}
+    load();say('Restored '+n+' items.');
+  }catch(x){say('That is not a valid Inventory backup.')}
+};
+$('#search').oninput=()=>draw();
+$('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
+$('#file').onchange=async e=>{
+  const files=[...e.target.files];e.target.value='';let failed=0,why='';
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  for(const f of files){
+    say('Saving '+f.name+'…');
+    const type=typeOf(f),cat=type.startsWith('image/')?'Photos':type.startsWith('video/')?'Videos':'Docs';
+    try{
+      // Copy the bytes first: iPhone can fail to save a picked file directly.
+      const blob=new Blob([await f.arrayBuffer()],{type});
+      await write(s=>s.put({id:newId(),name:f.name,blob,cat}));
+    }catch(x){failed++;why=f.name+': '+((x&&(x.name||(x.target&&x.target.error&&x.target.error.name)))||'save failed')}
+  }
+  tab='All';load();
+  if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Keep the originals. Reason: '+why),100);
+  else sound([523,659,784]);
+};
+$('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
+function view(i){
+  const d=$('#dlg'),name=el('input',{value:i.name,ariaLabel:'Name'}),cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
+  cat.append(...cats.slice(1).map(c=>el('option',{textContent:c})));cat.value=i.cat;
+  let media,text,u;
+  if(i.blob){
+    u=URL.createObjectURL(i.blob);const t=i.blob.type;
+    media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):el('p',{textContent:'Tap Export to open this file in another app.'});
+  }else media=text=el('textarea',{value:i.text,rows:9,ariaLabel:'Note text'});
+  const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
+  const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
+  const save=btn('Save',async()=>{
+    const item={...i,name:name.value.trim()||'Untitled',cat:cat.value};if(text)item.text=text.value;
+    try{if(item.blob)item.blob=new Blob([await item.blob.arrayBuffer()],{type:item.blob.type});await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){msg.textContent='Not saved. Storage may be full.'}
+  });
+  const exp=btn('Export',async()=>{
+    let fname=name.value.trim()||'file';
+    if(text&&!fname.endsWith('.txt'))fname+='.txt';
+    else if(i.blob&&!fname.includes('.')&&i.name.includes('.'))fname+=i.name.slice(i.name.lastIndexOf('.'));
+    const f=new File([i.blob||text.value],fname,{type:i.blob?i.blob.type:'text/plain'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(x){if(x.name!=='AbortError')msg.textContent='Export failed.'}}
+    else{const url=URL.createObjectURL(f);el('a',{href:url,download:fname}).click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+  });
+  let sure=false;
+  const del=btn('Delete',async()=>{
+    if(!sure){sure=true;del.textContent='Sure?';return}
+    try{await write(s=>s.delete(i.id));sound([200,120]);close();load()}catch(x){msg.textContent='Could not delete.'}
+  });
+  const row=el('div',{className:'row'});row.append(save,exp,del,btn('Close',close));
+  d.oncancel=e=>{e.preventDefault();close()};
+  d.replaceChildren(name,cat,media,row,msg);d.showModal();
+}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
