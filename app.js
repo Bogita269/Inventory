@@ -138,3 +138,15 @@ function view(i){
   d.replaceChildren(name,cat,media,row,msg);d.showModal();
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// Stop double-tap zoom on iPhone: cancel the quick second tap, then click it ourselves
+let lastTap=0,startX=0,startY=0;
+document.addEventListener('touchstart',e=>{startX=e.touches[0].clientX;startY=e.touches[0].clientY},{passive:true});
+document.addEventListener('touchend',e=>{
+  const p=e.changedTouches[0];
+  if(Math.hypot(p.clientX-startX,p.clientY-startY)>10){lastTap=0;return}
+  const now=Date.now(),quick=now-lastTap<350;lastTap=now;
+  if(!quick||!e.cancelable||e.target.closest('input,textarea,select,video'))return;
+  e.preventDefault();
+  const b=e.target.closest('button,label');if(b)b.click();
+},{passive:false});
