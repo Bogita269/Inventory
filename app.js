@@ -30,11 +30,12 @@ function draw(){
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
   const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&i.name.toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
-    const b=el('button',{className:'slot '+i.cat,onclick:()=>view(i)});b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
+    const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
     if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(icons[i.cat]);
     b.append(el('small',{textContent:i.name}));return b});
   while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
+  mark();
 }
 const newId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
 $('#more').onclick=()=>{extra+=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
@@ -93,18 +94,89 @@ $('#restore').onchange=async e=>{
 };
 $('#search').oninput=()=>draw();
 $('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
+// Add files: offer new names first, or keep the originals
+function askNames(files){
+  return new Promise(done=>{
+    const d=$('#dlg'),list=el('div',{className:'names'});
+    const rows=files.map(f=>{
+      const dot=f.name.lastIndexOf('.'),base=dot>0?f.name.slice(0,dot):f.name,ext=dot>0?f.name.slice(dot):'';
+      const input=el('input',{value:base,ariaLabel:'New name for '+f.name}),label=el('label',{textContent:ext?'File type: '+ext:'File'});
+      label.append(input);list.append(label);
+      return()=>input.value.trim()?input.value.trim()+ext:f.name;
+    });
+    const end=v=>{d.close();d.replaceChildren();done(v)};
+    const keep=el('button',{textContent:files.length>1?'Keep originals':'Keep original',autofocus:true,onclick:()=>end(files.map(f=>f.name))});
+    const rename=el('button',{textContent:'Save names',onclick:()=>end(rows.map(r=>r()))});
+    const cancel=el('button',{textContent:'Cancel',onclick:()=>end(null)});
+    const row=el('div',{className:'row'});row.append(rename,keep,cancel);
+    d.oncancel=e=>{e.preventDefault();end(null)};
+    d.replaceChildren(el('p',{textContent:'Name '+(files.length>1?files.length+' files':'your file')+' (optional)'}),list,row);d.showModal();
+  });
+}
 $('#file').onchange=async e=>{
-  const files=[...e.target.files];e.target.value='';let failed=0;
+  const files=[...e.target.files];e.target.value='';if(!files.length)return;
+  picked.clear();mark();
+  const names=await askNames(files);if(!names)return;
+  let failed=0;
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
-  for(const f of files){
-    say('Saving '+f.name+'…');
+  for(const [n,f] of files.entries()){
+    say('Saving '+names[n]+'…');
     const cat=f.type.startsWith('image/')?'Photos':f.type.startsWith('video/')?'Videos':'Docs';
-    try{await write(s=>s.put({id:newId(),name:f.name,blob:f,cat}))}catch(x){failed++}
+    try{await write(s=>s.put({id:newId(),name:names[n],blob:f,cat}))}catch(x){failed++}
   }
   tab='All';load();
   if(failed)setTimeout(()=>alert(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
   else sound([523,659,784]);
 };
+
+// Hold an item to select it, then tap others
+const picked=new Set();
+let held=false,sureAll=false;
+function holdable(b,id){
+  let timer,x,y;
+  const stop=()=>clearTimeout(timer);
+  b.onpointerdown=e=>{held=false;stop();x=e.clientX;y=e.clientY;timer=setTimeout(()=>{held=true;sound([660,880]);if(!picked.has(id))toggle(id)},450)};
+  b.onpointermove=e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};
+  b.onpointerup=b.onpointercancel=b.onpointerleave=stop;
+  b.oncontextmenu=e=>e.preventDefault();
+}
+function toggle(id){picked.has(id)?picked.delete(id):picked.add(id);mark()}
+const chosen=()=>items.filter(i=>picked.has(i.id));
+const count=el('p',{role:'status'});
+const barBtn=(t,fn)=>el('button',{textContent:t,onclick:fn});
+const allBtn=barBtn('Select all',()=>{document.querySelectorAll('#grid button.slot').forEach(b=>picked.add(b.dataset.id));mark()});
+const expBtn=barBtn('Export',exportPicked),delBtn=barBtn('Delete',deletePicked);
+const bar=el('div',{id:'bar',hidden:true});
+const barRow=el('div',{className:'row'});barRow.append(allBtn,expBtn,delBtn,barBtn('Cancel',()=>{picked.clear();mark()}));
+bar.append(count,barRow);document.body.append(bar);
+function mark(){
+  for(const id of picked)if(!items.some(i=>i.id===id))picked.delete(id);
+  let shown=0;
+  document.querySelectorAll('#grid button.slot').forEach(b=>{const on=picked.has(b.dataset.id);b.classList.toggle('picked',on);b.setAttribute('aria-pressed',on);if(on)shown++});
+  sureAll=false;delBtn.textContent='Delete';
+  bar.hidden=!picked.size;document.body.classList.toggle('selecting',!!picked.size);
+  count.textContent=picked.size+' selected'+(picked.size>shown?' ('+(picked.size-shown)+' not in this view)':'');
+}
+async function exportPicked(){
+  const used=new Set();
+  const files=chosen().map(i=>{
+    let name=i.name||'file';
+    if(!i.blob&&!name.endsWith('.txt'))name+='.txt';
+    const dot=name.lastIndexOf('.'),base=dot>0?name.slice(0,dot):name,ext=dot>0?name.slice(dot):'';
+    for(let n=2;used.has(name.toLowerCase());n++)name=base+' ('+n+')'+ext;
+    used.add(name.toLowerCase());
+    return new File([i.blob||i.text],name,{type:i.blob?i.blob.type:'text/plain'});
+  });
+  if(navigator.canShare&&navigator.canShare({files})){
+    try{await navigator.share({files})}catch(x){if(x.name!=='AbortError')count.textContent='Export failed. Try fewer items.'}
+  }else for(const f of files){const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
+}
+async function deletePicked(){
+  if(!sureAll){sureAll=true;delBtn.textContent='Delete '+picked.size+'?';return}
+  const ids=[...picked];
+  try{await write(s=>ids.forEach(id=>s.delete(id)));sound([200,120]);picked.clear();mark();load()}
+  catch(x){count.textContent='Could not delete.'}
+}
 $('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
 function view(i){
   const d=$('#dlg'),name=el('input',{value:i.name,ariaLabel:'Name'}),cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
