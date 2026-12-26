@@ -46,23 +46,29 @@ $('#less').onclick=()=>{
 
 function toB64(blob){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=no;r.readAsDataURL(blob)})}
 function fromB64(b64,type){const bin=atob(b64),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);return new Blob([u],{type})}
+let bk=null;
 $('#backup').onclick=async()=>{
+  const btn=$('#backup');
+  if(bk){
+    const f=bk;
+    try{
+      if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});say('Backup shared. Check Files.')}
+      else{const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.')}
+    }catch(x){if(x.name!=='AbortError')say('Could not open the share sheet. Tap Save backup to try again.');return}
+    bk=null;btn.textContent='⇩ Backup';return;
+  }
   if(!items.length){say('Nothing to back up yet.');return}
   try{
-    say('Making backup…');
+    btn.textContent='Preparing…';say('Making backup…');
     const out=[];
     for(const i of items){
       const o={id:i.id,name:i.name,cat:i.cat};
       if(i.blob){o.type=i.blob.type;o.data=await toB64(i.blob)}else o.text=i.text;
       out.push(o);
     }
-    const f=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
-    if(navigator.canShare&&navigator.canShare({files:[f]})){
-      try{await navigator.share({files:[f]});say('Backup ready. Save it to Files.')}catch(x){if(x.name!=='AbortError')say('Backup failed.');else draw()}
-    }else{
-      const url=URL.createObjectURL(f);el('a',{href:url,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(url),60000);say('Backup downloaded.');
-    }
-  }catch(x){say('Backup failed. The vault may be too big for one file.')}
+    bk=new File([JSON.stringify({app:'inventory',v:1,extra,items:out})],'inventory-backup.json',{type:'application/json'});
+    btn.textContent='⇩ Save backup';say('Backup ready. Tap Save backup.');
+  }catch(x){btn.textContent='⇩ Backup';say('Backup failed: '+(x&&x.message?x.message:'unknown error'))}
 };
 $('#restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
