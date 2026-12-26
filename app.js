@@ -15,7 +15,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button,.btn');
   if(!b||e.target.tagName==='INPUT')return;
   const t=b.textContent;
-  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='more'?[262,330,392,523]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
+  sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
 },true);
 const req=indexedDB.open('inventory',1);
 req.onupgradeneeded=()=>req.result.createObjectStore('items',{keyPath:'id'});
@@ -24,7 +24,7 @@ req.onerror=()=>say('Storage is blocked. Turn off Private Browsing.');
 function write(fn){return new Promise((ok,no)=>{if(!db)return no();const t=db.transaction('items','readwrite');fn(t.objectStore('items'));t.oncomplete=ok;t.onabort=no})}
 function load(){const r=db.transaction('items').objectStore('items').getAll();r.onsuccess=()=>{items=r.result;draw()}}
 function draw(){
-  urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+  const old=urls;urls=[];setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),3000);
   const mb=items.reduce((n,i)=>n+(i.blob?i.blob.size:i.text.length),0)/1048576;
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
@@ -38,6 +38,11 @@ function draw(){
 }
 const newId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
 $('#more').onclick=()=>{extra+=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
+$('#less').onclick=()=>{
+  if(extra<=0){say('Already at the starting 20 slots.');return}
+  const need=Math.max(0,Math.ceil((items.length-20)/4)*4);
+  if(extra-4<need){say('Those slots are in use. Delete or move items first.');return}
+  extra-=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
 $('#search').oninput=()=>draw();
 $('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
 $('#file').onchange=async e=>{
@@ -61,11 +66,11 @@ function view(i){
     u=URL.createObjectURL(i.blob);const t=i.blob.type;
     media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):el('p',{textContent:'Tap Export to open this file in another app.'});
   }else media=text=el('textarea',{value:i.text,rows:9,ariaLabel:'Note text'});
-  const close=()=>{d.close();d.replaceChildren();if(u)URL.revokeObjectURL(u)};
+  const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
   const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
   const save=btn('Save',async()=>{
     const item={...i,name:name.value.trim()||'Untitled',cat:cat.value};if(text)item.text=text.value;
-    try{await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){msg.textContent='Not saved. Storage may be full.'}
+    try{if(item.blob)item.blob=new Blob([await item.blob.arrayBuffer()],{type:item.blob.type});await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){msg.textContent='Not saved. Storage may be full.'}
   });
   const exp=btn('Export',async()=>{
     let fname=name.value.trim()||'file';
