@@ -360,3 +360,23 @@ function fullPhoto(src,alt){
   document.body.append(v);v.showModal();
 }
 document.addEventListener('click',e=>{const i=e.target.closest('#dlg img:not(.pix)');if(i)fullPhoto(i.src,i.alt)});
+
+// Storage meter: your items compared with the space the browser allows this app
+const meter=el('div',{id:'meter',hidden:true}),hearts=el('div',{className:'cells'}),meterText=el('p');
+for(let n=0;n<20;n++)hearts.append(el('i'));
+meter.append(hearts,meterText);$('#stats').after(meter);
+const size=n=>n>=1073741824?(n/1073741824).toFixed(1)+' GB':(n/1048576).toFixed(1)+' MB';
+async function showMeter(){
+  if(!navigator.storage||!navigator.storage.estimate)return;
+  try{
+    const {quota}=await navigator.storage.estimate();if(!quota)return;
+    const used=items.reduce((t,i)=>t+(i.blob?i.blob.size:new Blob([i.text||'']).size),0),part=used/quota;
+    const lit=used?Math.min(20,Math.max(1,Math.round(part*20))):0;
+    [...hearts.children].forEach((c,n)=>c.className=n<lit?'on':'');
+    meter.dataset.level=part>.85?'full':part>.6?'warn':'ok';
+    meterText.textContent='Storage: '+size(used)+' of about '+size(quota);
+    meter.hidden=false;
+  }catch(e){}
+}
+const drawSlots=draw;draw=function(){drawSlots();showMeter()};
+showMeter();
