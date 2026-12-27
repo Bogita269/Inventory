@@ -325,3 +325,35 @@ document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.
 const resetSound=()=>{if(ac){ac.close().catch(()=>{});ac=null}};
 document.addEventListener('visibilitychange',resetSound);
 window.addEventListener('pageshow',resetSound);
+
+// Let button sounds mix with Spotify and other music; only playing your own sound or video takes over
+const audioMode=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}};
+audioMode('ambient');
+document.addEventListener('play',()=>audioMode('playback'),true);
+for(const t of ['pause','ended','close'])document.addEventListener(t,()=>audioMode('ambient'),true);
+
+// Full-screen photo viewer: pinch or double-tap to zoom, drag to move
+function fullPhoto(src,alt){
+  const v=el('dialog',{className:'viewer'}),img=el('img',{src,alt,draggable:false}),pts=new Map();
+  let z=1,x=0,y=0,dist=0,last=0,down=null;
+  const show=()=>{z=Math.min(6,Math.max(1,z));const mx=(z-1)*img.clientWidth/2,my=(z-1)*img.clientHeight/2;x=Math.max(-mx,Math.min(mx,x));y=Math.max(-my,Math.min(my,y));img.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'};
+  const gap=()=>{const [a,b]=[...pts.values()];return Math.hypot(a.x-b.x,a.y-b.y)};
+  img.onpointerdown=e=>{img.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2){dist=gap();down=null}else down={x:e.clientX,y:e.clientY}};
+  img.onpointermove=e=>{
+    const p=pts.get(e.pointerId);if(!p)return;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+    if(pts.size===2){const g=gap();if(dist)z*=g/dist;dist=g}else{x+=dx;y+=dy}
+    show();
+  };
+  img.onpointerup=e=>{
+    pts.delete(e.pointerId);dist=0;
+    if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<10){const now=Date.now();if(now-last<300){z=z>1?1:2.5;x=y=0;show();last=0}else last=now}
+    down=null;
+  };
+  img.onpointercancel=e=>{pts.delete(e.pointerId);dist=0;down=null};
+  const end=()=>{v.close();v.remove()};
+  v.oncancel=e=>{e.preventDefault();end()};
+  v.append(img,el('button',{textContent:'Close',onclick:end}));
+  document.body.append(v);v.showModal();
+}
+document.addEventListener('click',e=>{const i=e.target.closest('#dlg img:not(.pix)');if(i)fullPhoto(i.src,i.alt)});

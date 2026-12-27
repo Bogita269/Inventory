@@ -75,6 +75,9 @@ nav{flex-wrap:wrap}
 .slot img.pic{position:absolute;left:21%;top:13%;width:58%!important;height:58%!important;margin:0;image-rendering:pixelated}
 .slot small{z-index:1}
 html,body{touch-action:pan-x pan-y;overflow-x:hidden}
+dialog.viewer[open]{animation:none;position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;max-width:none;max-height:none;background:#000;box-shadow:none;overflow:hidden;touch-action:none}
+dialog.viewer img{width:100%;height:100%;max-height:none;margin:0;object-fit:contain;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+dialog.viewer button{position:absolute;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}
 </style>
 </head>
 <body>
