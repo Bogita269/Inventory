@@ -83,19 +83,29 @@ $('#backup').onclick=async()=>{
 };
 $('#restore').onchange=async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
+  let data;const good=[];let bad=0;
   try{
-    const data=JSON.parse(await f.text());
+    data=JSON.parse(await f.text());
     if(data.app!=='inventory'||!Array.isArray(data.items))throw 0;
-    const have=new Set(items.map(i=>i.id));let n=0;
-    for(const o of data.items){
+  }catch(x){say('That is not a valid Inventory backup.');return}
+  const have=new Set(items.map(i=>i.id));
+  for(const o of data.items){
+    try{
+      if(!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string')throw 0;
       if(have.has(o.id))continue;
-      const item={id:o.id,name:o.name,cat:o.cat};
-      if(o.data!==undefined)item.blob=fromB64(o.data,o.type);else item.text=o.text||'';
-      await write(s=>s.put(item));n++;
-    }
-    if(data.extra>extra){extra=data.extra;try{localStorage.setItem('extraSlots',extra)}catch(x){}}
-    load();say('Restored '+n+' items.');
-  }catch(x){say('That is not a valid Inventory backup.')}
+      const item={id:o.id,name:o.name,cat:cats.includes(o.cat)&&o.cat!=='All'?o.cat:'Docs'};
+      if(typeof o.data==='string')item.blob=fromB64(o.data,o.type);
+      else if(o.data===undefined&&(o.text===undefined||typeof o.text==='string'))item.text=o.text||'';
+      else throw 0;
+      good.push(item);have.add(o.id);
+    }catch(x){bad++}
+  }
+  try{
+    if(good.length)await write(s=>good.forEach(i=>s.put(i)));
+  }catch(x){say('Nothing was restored. Your storage may be full.');return}
+  if(Number.isInteger(data.extra)&&data.extra>extra&&data.extra<=10000){extra=data.extra;try{localStorage.setItem('extraSlots',extra)}catch(x){}}
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+  load();setTimeout(()=>say('Restored '+good.length+' items.'+(bad?' Skipped '+bad+' damaged.':'')),150);
 };
 $('#search').oninput=()=>draw();
 $('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
@@ -229,7 +239,7 @@ document.addEventListener('touchend',e=>{
   const p=e.changedTouches[0];
   if(Math.hypot(p.clientX-startX,p.clientY-startY)>10){lastTap=0;return}
   const now=Date.now(),quick=now-lastTap<350;lastTap=now;
-  if(!quick||!e.cancelable||e.target.closest('input,textarea,select,video'))return;
+  if(!quick||!e.cancelable||e.target.closest('input,textarea,select,video,audio'))return;
   e.preventDefault();
   const b=e.target.closest('button,label');if(b)b.click();
 },{passive:false});
@@ -269,7 +279,10 @@ async function toM4a(file){
     let len=0;for(let k=u32(sc,20+e*12);k>0;k--,sample++)len+=fixed||u32(sz,20+sample*4);
     const at=co?u32(co,16+c*4):u32(co8,16+c*8)*4294967296+u32(co8,20+c*8);
     if(at+len>file.size)throw new Error('the video looks incomplete');
-    parts.push(file.slice(at,at+len));lens.push(len);
+    // Copy the bytes now: a slice still points at the picked video, which may be gone after the app closes
+    const data=new Uint8Array(await file.slice(at,at+len).arrayBuffer());
+    if(data.length!==len)throw new Error('could not read the whole video');
+    parts.push(data);lens.push(len);
   }
   const box=(t,...body)=>{const n=8+body.reduce((a,b)=>a+b.length,0),r=new Uint8Array(n);new DataView(r.buffer).setUint32(0,n);for(let i=0;i<4;i++)r[4+i]=t.charCodeAt(i);let o=8;for(const b of body){r.set(b,o);o+=b.length}return r};
   const offsets=start=>{const r=new Uint8Array(8+lens.length*4),d=new DataView(r.buffer);d.setUint32(4,lens.length);lens.reduce((at,n,i)=>{d.setUint32(8+i*4,at);return at+n},start);return box('stco',r)};
