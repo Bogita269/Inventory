@@ -195,7 +195,7 @@ function view(i){
   let media,text,u;
   if(i.blob){
     u=URL.createObjectURL(i.blob);const t=i.blob.type;
-    media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):(t.startsWith('audio/')||i.cat==='Sounds')?el('audio',{src:u,controls:true,style:'width:100%;margin-top:8px'}):el('p',{textContent:'Tap Export to open this file in another app.'});
+    media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):(t.startsWith('audio/')||i.cat==='Sounds')?memAudio(i.blob,msg):el('p',{textContent:'Tap Export to open this file in another app.'});
   }else media=text=el('textarea',{value:i.text,rows:9,ariaLabel:'Note text'});
   const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
   const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
@@ -287,3 +287,16 @@ function askSound(title){return new Promise(done=>{
   d.oncancel=e=>{e.preventDefault();end(false)};
   d.replaceChildren(el('p',{textContent:'“'+title+'”: convert to M4A sound, or keep the MP4/MOV video?'}),row);d.showModal();
 })}
+
+// iPhone can stall when playing straight from storage, so load the sound into memory first
+function memAudio(blob,msg){
+  const a=el('audio',{controls:true,preload:'auto',style:'width:100%;margin-top:8px'});
+  msg.textContent='Loading sound…';
+  blob.arrayBuffer().then(b=>{
+    if(!a.isConnected)return;
+    const url=URL.createObjectURL(new Blob([b],{type:blob.type||'audio/mp4'}));
+    a.src=url;msg.textContent='';
+    $('#dlg').addEventListener('close',()=>{a.pause();URL.revokeObjectURL(url)},{once:true});
+  }).catch(()=>{msg.textContent='Could not read this sound. Try adding it again.'});
+  return a;
+}
