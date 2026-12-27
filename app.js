@@ -235,6 +235,7 @@ function view(i){
   const row=el('div',{className:'row'});const shut=btn('Close',close);shut.autofocus=true;row.append(save,exp,del,shut);
   d.oncancel=e=>{e.preventDefault();close()};
   d.replaceChildren(name,original,cat,media,row,msg);d.showModal();
+  if(i.blob&&media.tagName==='VIDEO')addListen(i,media,msg);
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
@@ -380,3 +381,20 @@ async function showMeter(){
 }
 const drawSlots=draw;draw=function(){drawSlots();showMeter()};
 showMeter();
+
+// Listen: play only a video's sound, which iPhone is more likely to keep playing outside the app
+function addListen(i,video,msg){
+  const b=el('button',{textContent:'Listen (sound only)',onclick:async()=>{
+    b.disabled=true;video.pause();msg.textContent='Getting the sound ready…';
+    try{
+      const audio=await toM4a(i.blob);if(!b.isConnected)return;
+      const player=memAudio(audio,msg);b.replaceWith(player);
+      player.addEventListener('play',()=>{
+        video.pause();
+        if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:shown(i),artist:'Inventory'});
+      });
+      video.addEventListener('play',()=>player.pause());
+    }catch(x){b.disabled=false;msg.textContent='Could not get the sound from this video.'}
+  }});
+  b.style.cssText='width:100%;margin-top:8px';video.after(b);
+}
