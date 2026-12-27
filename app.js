@@ -122,16 +122,22 @@ $('#file').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   picked.clear();mark();
   const names=await askNames(files);if(!names)return;
-  let failed=0;
+  let failed=0;const noSound=[];
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   for(const [n,f] of files.entries()){
     say('Saving '+names[n]+'…');
-    const cat=f.type.startsWith('image/')?'Photos':f.type.startsWith('video/')?'Videos':(f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|oga|flac|caf|aif|aiff|opus)$/i.test(f.name))?'Sounds':'Docs';
-    try{await write(s=>s.put({id:newId(),name:names[n],blob:f,cat}))}catch(x){failed++}
+    let blob=f,title=names[n];
+    if(f.type.startsWith('video/')&&await askSound(title)){
+      say('Converting '+title+'…');
+      try{blob=await toM4a(f);title=title.replace(/\.(mp4|mov|m4v)$/i,'')+'.m4a'}catch(x){noSound.push(x.message)}
+    }
+    let cat=blob.type.startsWith('image/')?'Photos':blob.type.startsWith('video/')?'Videos':(blob.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|oga|flac|caf|aif|aiff|opus)$/i.test(f.name))?'Sounds':'Docs';
+    try{await write(s=>s.put({id:newId(),name:title,blob,cat}))}catch(x){failed++}
   }
   tab='All';load();
   if(failed)setTimeout(()=>say(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
   else sound([523,659,784]);
+  if(noSound.length)setTimeout(()=>say('Kept as video: '+noSound[0]+'.'),150);
 };
 
 // Hold an item to select it, then tap others
@@ -234,4 +240,50 @@ function ask(text){return new Promise(done=>{
   row.append(el('button',{textContent:'OK',onclick:()=>end(true)}),no);
   d.oncancel=e=>{e.preventDefault();end(false)};
   d.replaceChildren(el('p',{textContent:text}),row);d.showModal();
+})}
+
+// Copy a video's audio track into an .m4a without re-encoding
+async function toM4a(file){
+  const u32=(a,o)=>new DataView(a.buffer,a.byteOffset).getUint32(o),name=(a,o)=>String.fromCharCode(...a.subarray(o,o+4));
+  const bytes=async(o,n)=>new Uint8Array(await file.slice(o,o+n).arrayBuffer());
+  let moov;
+  for(let o=0;o+8<=file.size;){
+    const h=await bytes(o,16);let n=u32(h,0);const t=name(h,4);
+    if(n===1)n=u32(h,8)*4294967296+u32(h,12);else if(!n)n=file.size-o;
+    if(n<8)break;
+    if(t==='moov'){moov=await bytes(o,n);break}
+    o+=n;
+  }
+  if(!moov)throw new Error('unsupported video format');
+  const kids=b=>{const r=[];for(let o=8;o+8<=b.length;){const n=u32(b,o);if(n<8)break;r.push({t:name(b,o+4),b:b.subarray(o,o+n)});o+=n}return r};
+  const get=(b,...p)=>p.reduce((x,t)=>x&&(kids(x).find(k=>k.t===t)||{}).b,b);
+  const trak=kids(moov).filter(k=>k.t==='trak').map(k=>k.b).find(t=>{
+    const h=get(t,'mdia','hdlr'),d=get(t,'mdia','minf','stbl','stsd');
+    return h&&d&&name(h,16)==='soun'&&['mp4a','alac'].includes(name(d,20))});
+  if(!trak)throw new Error('no supported sound in this video');
+  const stbl=get(trak,'mdia','minf','stbl'),sz=get(stbl,'stsz'),sc=get(stbl,'stsc'),co=get(stbl,'stco'),co8=get(stbl,'co64'),off=co||co8;
+  if(!sz||!sc||!off||!u32(off,12))throw new Error('unsupported video format');
+  const fixed=u32(sz,12),parts=[],lens=[];let sample=0,e=0;
+  for(let c=0;c<u32(off,12);c++){
+    while(e+1<u32(sc,12)&&u32(sc,16+(e+1)*12)<=c+1)e++;
+    let len=0;for(let k=u32(sc,20+e*12);k>0;k--,sample++)len+=fixed||u32(sz,20+sample*4);
+    const at=co?u32(co,16+c*4):u32(co8,16+c*8)*4294967296+u32(co8,20+c*8);
+    if(at+len>file.size)throw new Error('the video looks incomplete');
+    parts.push(file.slice(at,at+len));lens.push(len);
+  }
+  const box=(t,...body)=>{const n=8+body.reduce((a,b)=>a+b.length,0),r=new Uint8Array(n);new DataView(r.buffer).setUint32(0,n);for(let i=0;i<4;i++)r[4+i]=t.charCodeAt(i);let o=8;for(const b of body){r.set(b,o);o+=b.length}return r};
+  const offsets=start=>{const r=new Uint8Array(8+lens.length*4),d=new DataView(r.buffer);d.setUint32(4,lens.length);lens.reduce((at,n,i)=>{d.setUint32(8+i*4,at);return at+n},start);return box('stco',r)};
+  const rebuild=(b,start)=>box(name(b,4),...kids(b).filter(k=>k.t!=='tref').map(k=>k.t==='stco'||k.t==='co64'?offsets(start):['mdia','minf','stbl'].includes(k.t)?rebuild(k.b,start):k.b));
+  const ftyp=box('ftyp',new TextEncoder().encode('M4A \0\0\0\0M4A mp42isom'));
+  const mv=start=>box('moov',get(moov,'mvhd'),rebuild(trak,start));
+  const start=ftyp.length+mv(0).length+8,total=lens.reduce((a,b)=>a+b,0),head=new Uint8Array(8);
+  new DataView(head.buffer).setUint32(0,total+8);head.set([109,100,97,116],4);
+  return new Blob([ftyp,mv(start),head,...parts],{type:'audio/mp4'});
+}
+function askSound(title){return new Promise(done=>{
+  const d=$('#dlg'),end=v=>{d.close();d.replaceChildren();done(v)};
+  const row=el('div',{className:'row'});
+  row.append(el('button',{textContent:'Convert to sound',onclick:()=>end(true)}),el('button',{textContent:'Keep video',autofocus:true,onclick:()=>end(false)}));
+  d.oncancel=e=>{e.preventDefault();end(false)};
+  d.replaceChildren(el('p',{textContent:'“'+title+'”: convert to M4A sound, or keep the MP4/MOV video?'}),row);d.showModal();
 })}

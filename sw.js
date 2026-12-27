@@ -1,4 +1,4 @@
-const C='inventory-v9',FILES=['./','index.html','app.js','manifest.webmanifest','apple-icon.png','icon.png'];
+const C='inventory-v11',FILES=['./','index.html','app.js','manifest.webmanifest','apple-icon.png','icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
