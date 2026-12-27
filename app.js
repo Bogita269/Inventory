@@ -315,3 +315,7 @@ function memAudio(blob,msg){
   }).catch(()=>{msg.textContent='Could not read this sound. Try adding it again.'});
   return a;
 }
+
+// Lock pinch zoom (iPhone ignores the viewport setting on its own)
+for(const t of ['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
