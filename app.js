@@ -14,6 +14,7 @@ function sound(notes){
   if(navigator.vibrate)navigator.vibrate(12);
   if(muted)return;
   try{
+    if(ac&&ac.state!=='running'){ac.close().catch(()=>{});ac=null}
     ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
     notes.forEach((f,n)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+n*.07;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.1)});
   }catch(e){}
@@ -319,3 +320,8 @@ function memAudio(blob,msg){
 // Lock pinch zoom (iPhone ignores the viewport setting on its own)
 for(const t of ['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault(),{passive:false});
 document.addEventListener('touchmove',e=>{if(e.touches.length>1&&e.cancelable)e.preventDefault()},{passive:false});
+
+// iPhone can leave button sounds silent after leaving the app, so drop the old audio and make a new one on the next tap
+const resetSound=()=>{if(ac){ac.close().catch(()=>{});ac=null}};
+document.addEventListener('visibilitychange',resetSound);
+window.addEventListener('pageshow',resetSound);
