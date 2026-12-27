@@ -1,9 +1,9 @@
 // 8x8 pixel icons
-const ART={Photos:'ff,81,85,81,91,bb,ff,ff',Videos:'00,fe,cf,ef,fe,cf,fe,00',Docs:'7c,46,47,5d,41,5d,41,7f',Notes:'7e,ff,42,5a,42,5a,42,7e',Projects:'3c,24,ff,ff,e7,ff,ff,ff',add:'18,18,18,ff,ff,18,18,18',note:'06,0f,1f,3e,7c,f8,f0,e0',more:'ee,ee,ee,00,ee,e4,ee,00',less:'00,00,00,ff,ff,00,00,00',down:'18,18,18,ff,7e,3c,18,ff',up:'ff,18,3c,7e,ff,18,18,18'};
+const ART={Photos:'ff,81,85,81,91,bb,ff,ff',Videos:'00,fe,cf,ef,fe,cf,fe,00',Docs:'7c,46,47,5d,41,5d,41,7f',Notes:'7e,ff,42,5a,42,5a,42,7e',Projects:'3c,24,ff,ff,e7,ff,ff,ff',Sounds:'08,18,f8,f8,f8,18,08,00',add:'18,18,18,ff,ff,18,18,18',note:'06,0f,1f,3e,7c,f8,f0,e0',more:'ee,ee,ee,00,ee,e4,ee,00',less:'00,00,00,ff,ff,00,00,00',down:'18,18,18,ff,7e,3c,18,ff',up:'ff,18,3c,7e,ff,18,18,18'};
 function pix(n,size){const t=document.createElement('template');const p=ART[n].split(',').map((r,y)=>[...parseInt(r,16).toString(2).padStart(8,'0')].map((v,x)=>v==='1'?'M'+x+' '+y+'h1v1h-1z':'').join('')).join('');t.innerHTML='<svg class="pix" viewBox="0 0 8 8" width="'+size+'" height="'+size+'" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="'+p+'"/></svg>';return t.content.firstChild}
 document.querySelectorAll('[data-i]').forEach(e=>e.prepend(pix(e.dataset.i,16)));
 const label=(b,n,t)=>b.replaceChildren(pix(n,16),t);
-const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Projects'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Projects:'🧰'};
+const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Projects','Sounds'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Projects:'🧰',Sounds:'🔊'};
 let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
 try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
 const el=(t,p)=>Object.assign(document.createElement(t),p);
@@ -126,7 +126,7 @@ $('#file').onchange=async e=>{
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   for(const [n,f] of files.entries()){
     say('Saving '+names[n]+'…');
-    const cat=f.type.startsWith('image/')?'Photos':f.type.startsWith('video/')?'Videos':'Docs';
+    const cat=f.type.startsWith('image/')?'Photos':f.type.startsWith('video/')?'Videos':(f.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|oga|flac|caf|aif|aiff|opus)$/i.test(f.name))?'Sounds':'Docs';
     try{await write(s=>s.put({id:newId(),name:names[n],blob:f,cat}))}catch(x){failed++}
   }
   tab='All';load();
@@ -189,7 +189,7 @@ function view(i){
   let media,text,u;
   if(i.blob){
     u=URL.createObjectURL(i.blob);const t=i.blob.type;
-    media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):el('p',{textContent:'Tap Export to open this file in another app.'});
+    media=t.startsWith('image/')?el('img',{src:u,alt:i.name}):t.startsWith('video/')?el('video',{src:u,controls:true,playsInline:true}):(t.startsWith('audio/')||i.cat==='Sounds')?el('audio',{src:u,controls:true,style:'width:100%;margin-top:8px'}):el('p',{textContent:'Tap Export to open this file in another app.'});
   }else media=text=el('textarea',{value:i.text,rows:9,ariaLabel:'Note text'});
   const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
   const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
