@@ -387,13 +387,16 @@ function addListen(i,video,msg){
   const b=el('button',{textContent:'Listen (sound only)',onclick:async()=>{
     b.disabled=true;video.pause();msg.textContent='Getting the sound ready…';
     try{
-      const audio=await toM4a(i.blob);if(!b.isConnected)return;
+      // Some videos can't be converted; the sound player can usually play the video file itself
+      let audio;try{audio=await toM4a(i.blob)}catch(x){audio=new Blob([await i.blob.arrayBuffer()],{type:'audio/mp4'})}
+      if(!b.isConnected)return;
       const player=memAudio(audio,msg);b.replaceWith(player);
       player.addEventListener('play',()=>{
         video.pause();
         if('mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:shown(i),artist:'Inventory'});
       });
       video.addEventListener('play',()=>player.pause());
+      player.addEventListener('error',()=>{msg.textContent='Your iPhone could not play the sound from this video.'});
     }catch(x){b.disabled=false;msg.textContent='Could not get the sound from this video.'}
   }});
   b.style.cssText='width:100%;margin-top:8px';video.after(b);
