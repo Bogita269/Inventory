@@ -31,16 +31,19 @@ req.onsuccess=()=>{db=req.result;load()};
 req.onerror=()=>say('Storage is blocked. Turn off Private Browsing.');
 function write(fn){return new Promise((ok,no)=>{if(!db)return no();const t=db.transaction('items','readwrite');fn(t.objectStore('items'));t.oncomplete=ok;t.onabort=no})}
 function load(){const r=db.transaction('items').objectStore('items').getAll();r.onsuccess=()=>{items=r.result.map(i=>i.cat==='Projects'?{...i,cat:!i.blob?'Notes':i.blob.type.startsWith('image/')?'Photos':i.blob.type.startsWith('video/')?'Videos':i.blob.type.startsWith('audio/')?'Sounds':'Docs'}:i);draw()}}
+// What a slot shows: the nickname, or the file name without its ending
+const plain=n=>n.replace(/\.(png|jpe?g|gif|webp|heic|svg|mp4|mov|m4v|webm|mp3|m4a|wav|aac|ogg|flac|pdf|docx?|xlsx?|pptx?|txt|html?|zip|json|csv)$/i,'');
+const shown=i=>i.nick||plain(i.name);
 function draw(){
   const old=urls;urls=[];setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),3000);
   const mb=items.reduce((n,i)=>n+(i.blob?i.blob.size:i.text.length),0)/1048576;
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
-  const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&i.name.toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
-    const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',i.name);b.style.animationDelay=Math.min(n,16)*25+'ms';
+  const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
+    const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',shown(i));b.style.animationDelay=Math.min(n,16)*25+'ms';
     if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(pix(i.cat,32));
-    b.append(el('small',{textContent:i.name}));return b});
+    b.append(el('small',{textContent:shown(i)}));return b});
   while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
   mark();
@@ -64,7 +67,7 @@ $('#backup').onclick=async()=>{
   try{
     const out=[];
     for(const i of items){
-      const o={id:i.id,name:i.name,cat:i.cat};
+      const o={id:i.id,name:i.name,nick:i.nick,cat:i.cat};
       if(i.blob){o.type=i.blob.type;o.data=await toB64(i.blob)}else o.text=i.text;
       out.push(o);
     }
@@ -97,6 +100,7 @@ $('#restore').onchange=async e=>{
       if(!o||typeof o.id!=='string'||!o.id||typeof o.name!=='string')throw 0;
       if(have.has(o.id))continue;
       const item={id:o.id,name:o.name,cat:cats.includes(o.cat)&&o.cat!=='All'?o.cat:'Docs'};
+      if(typeof o.nick==='string')item.nick=o.nick;
       if(typeof o.data==='string')item.blob=fromB64(o.data,o.type);
       else if(o.data===undefined&&(o.text===undefined||typeof o.text==='string'))item.text=o.text||'';
       else throw 0;
@@ -117,18 +121,17 @@ function askNames(files){
   return new Promise(done=>{
     const d=$('#dlg'),list=el('div',{className:'names'});
     const rows=files.map(f=>{
-      const dot=f.name.lastIndexOf('.'),base=dot>0?f.name.slice(0,dot):f.name,ext=dot>0?f.name.slice(dot):'';
-      const input=el('input',{value:base,ariaLabel:'New name for '+f.name}),label=el('label',{textContent:ext?'File type: '+ext:'File'});
+      const input=el('input',{placeholder:plain(f.name),ariaLabel:'Nickname for '+f.name}),label=el('label',{textContent:'Original: '+f.name});
       label.append(input);list.append(label);
-      return()=>input.value.trim()?input.value.trim()+ext:f.name;
+      return()=>input.value.trim();
     });
     const end=v=>{d.close();d.replaceChildren();done(v)};
-    const keep=el('button',{textContent:files.length>1?'Keep originals':'Keep original',autofocus:true,onclick:()=>end(files.map(f=>f.name))});
-    const rename=el('button',{textContent:'Save names',onclick:()=>end(rows.map(r=>r()))});
+    const keep=el('button',{textContent:'Skip',autofocus:true,onclick:()=>end(files.map(()=>''))});
+    const rename=el('button',{textContent:'Save',onclick:()=>end(rows.map(r=>r()))});
     const cancel=el('button',{textContent:'Cancel',onclick:()=>end(null)});
     const row=el('div',{className:'row'});row.append(rename,keep,cancel);
     d.oncancel=e=>{e.preventDefault();end(null)};
-    d.replaceChildren(el('p',{textContent:'Name '+(files.length>1?files.length+' files':'your file')+' (optional)'}),list,row);d.showModal();
+    d.replaceChildren(el('p',{textContent:'Give '+(files.length>1?files.length+' files nicknames':'it a nickname')+' (optional)'}),list,row);d.showModal();
   });
 }
 $('#file').onchange=async e=>{
@@ -138,14 +141,14 @@ $('#file').onchange=async e=>{
   let failed=0;const noSound=[];
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   for(const [n,f] of files.entries()){
-    say('Saving '+names[n]+'…');
-    let blob=f,title=names[n];
+    say('Saving '+(names[n]||f.name)+'…');
+    let blob=f,title=f.name;
     if(f.type.startsWith('video/')&&await askSound(title)){
       say('Converting '+title+'…');
       try{blob=await toM4a(f);title=title.replace(/\.(mp4|mov|m4v)$/i,'')+'.m4a'}catch(x){noSound.push(x.message)}
     }
     let cat=blob.type.startsWith('image/')?'Photos':blob.type.startsWith('video/')?'Videos':(blob.type.startsWith('audio/')||/\.(mp3|wav|m4a|aac|ogg|oga|flac|caf|aif|aiff|opus)$/i.test(f.name))?'Sounds':'Docs';
-    try{await write(s=>s.put({id:newId(),name:title,blob,cat}))}catch(x){failed++}
+    try{await write(s=>s.put({id:newId(),name:title,nick:names[n],blob,cat}))}catch(x){failed++}
   }
   tab='All';load();
   if(failed)setTimeout(()=>say(failed+' file(s) were NOT saved. Your storage may be full. Keep the originals.'),100);
@@ -203,7 +206,7 @@ async function deletePicked(){
 }
 $('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
 function view(i){
-  const d=$('#dlg'),name=el('input',{value:i.name,ariaLabel:'Name'}),cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
+  const d=$('#dlg'),name=el('input',{value:i.blob?i.nick||'':i.name,placeholder:i.blob?'Nickname':'Name',ariaLabel:i.blob?'Nickname':'Name'}),original=i.blob?el('p',{className:'original',textContent:'Original: '+i.name}):'',cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
   cat.append(...cats.slice(1).map(c=>el('option',{textContent:c})));cat.value=i.cat;
   let media,text,u;
   if(i.blob){
@@ -213,11 +216,11 @@ function view(i){
   const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
   const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
   const save=btn('Save',async()=>{
-    const item={...i,name:name.value.trim()||'Untitled',cat:cat.value};if(text)item.text=text.value;
+    const item={...i,cat:cat.value};if(i.blob)item.nick=name.value.trim();else item.name=name.value.trim()||'Untitled';if(text)item.text=text.value;
     try{if(item.blob)item.blob=new Blob([await item.blob.arrayBuffer()],{type:item.blob.type});await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){msg.textContent='Not saved. Storage may be full.'}
   });
   const exp=btn('Export',async()=>{
-    let fname=name.value.trim()||'file';
+    let fname=i.blob?i.name:name.value.trim()||'file';
     if(text&&!fname.endsWith('.txt'))fname+='.txt';
     else if(i.blob&&!fname.includes('.')&&i.name.includes('.'))fname+=i.name.slice(i.name.lastIndexOf('.'));
     const f=new File([i.blob||text.value],fname,{type:i.blob?i.blob.type:'text/plain'});
@@ -231,7 +234,7 @@ function view(i){
   });
   const row=el('div',{className:'row'});const shut=btn('Close',close);shut.autofocus=true;row.append(save,exp,del,shut);
   d.oncancel=e=>{e.preventDefault();close()};
-  d.replaceChildren(name,cat,media,row,msg);d.showModal();
+  d.replaceChildren(name,original,cat,media,row,msg);d.showModal();
 }
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
