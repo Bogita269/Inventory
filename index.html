@@ -126,11 +126,13 @@ body.links #grid .addlink{padding:12px;background:linear-gradient(#ffd97a,#ffd97
 (()=>{const box=document.getElementById('intro'),AC=window.AudioContext||window.webkitAudioContext;
 // decode the sound before the tap so it starts at once
 let ctx,buf,done=false;
-try{if(navigator.audioSession)navigator.audioSession.type='ambient';ctx=new AC();fetch('chest.m4a').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b,d=>buf=d,()=>{})).catch(()=>{})}catch(e){}
-const spare=new Audio('chest.m4a');spare.preload='auto';
+const mix=()=>{try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}};
+mix();
+// an offline context only decodes, so launching never touches the phone's audio output
+try{const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,dec=new O(1,1,44100);fetch('chest.m4a').then(r=>r.arrayBuffer()).then(b=>dec.decodeAudioData(b,d=>buf=d,()=>{})).catch(()=>{})}catch(e){}
 const open=e=>{
   e.stopPropagation();if(e.cancelable)e.preventDefault();if(done)return;done=true;
-  if(buf){ctx.resume();const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start()}else spare.play().catch(()=>{});
+  if(buf)try{mix();ctx=new AC();ctx.resume();const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start()}catch(x){}
   box.classList.add('open');setTimeout(()=>{box.remove();if(ctx)setTimeout(()=>ctx.close().catch(()=>{}),600)},580);
 };
 box.addEventListener('touchend',open,{passive:false});box.addEventListener('click',open)})();
