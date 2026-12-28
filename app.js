@@ -39,7 +39,7 @@ function draw(){
   const old=urls;urls=[];setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),3000);
   const mb=items.reduce((n,i)=>n+(i.blob?i.blob.size:i.text.length),0)/1048576;
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
-  $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
+  $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c==='Docs'?'Files':c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
   $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links');
   if(tab==='Links'){drawLinks(q);mark();return}
@@ -210,7 +210,7 @@ async function deletePicked(){
 $('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
 function view(i){
   const d=$('#dlg'),name=el('input',{value:i.blob?i.nick||'':i.name,placeholder:i.blob?'Nickname':'Name',ariaLabel:i.blob?'Nickname':'Name'}),original=i.blob?el('p',{className:'original',textContent:'Original: '+i.name}):'',cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
-  cat.append(...cats.slice(1).filter(c=>c!=='Links').map(c=>el('option',{textContent:c})));cat.value=i.cat;
+  cat.append(...cats.slice(1).filter(c=>c!=='Links').map(c=>el('option',{value:c,textContent:c==='Docs'?'Files':c})));cat.value=i.cat;
   let media,text,u;
   if(i.blob){
     u=URL.createObjectURL(i.blob);const t=i.blob.type;
