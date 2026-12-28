@@ -5,7 +5,7 @@ const PICS={"Videos": "data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.or
 function pix(n,size){if(PICS[n]){const g=new Image();g.className='pix pic';g.dataset.n=n;g.src=PICS[n];g.alt='';const z=(size>16?44:20)+'px';g.style.cssText='width:'+z+';height:'+z+';object-fit:contain;filter:none';return g}const t=document.createElement('template');const p=ART[n].split(',').map((r,y)=>[...parseInt(r,16).toString(2).padStart(8,'0')].map((v,x)=>v==='1'?'M'+x+' '+y+'h1v1h-1z':'').join('')).join('');t.innerHTML='<svg class="pix" viewBox="0 0 8 8" width="'+size+'" height="'+size+'" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="'+p+'"/></svg>';return t.content.firstChild}
 document.querySelectorAll('[data-i]').forEach(e=>e.prepend(pix(e.dataset.i,16)));
 const label=(b,n,t)=>b.replaceChildren(pix(n,16),t);
-const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Sounds'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Sounds:'🔊'};
+const $=s=>document.querySelector(s),cats=['All','Photos','Videos','Docs','Notes','Sounds','Links'],icons={Photos:'🖼️',Videos:'🎬',Docs:'📄',Notes:'📜',Sounds:'🔊'};
 let db,items=[],tab='All',urls=[],ac,muted=false,extra=0;
 try{extra=Number(localStorage.getItem('extraSlots'))||0}catch(e){}
 const el=(t,p)=>Object.assign(document.createElement(t),p);
@@ -41,7 +41,9 @@ function draw(){
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
-  const slots=items.filter(i=>(tab==='All'||i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
+  $('#grid').classList.toggle('linklist',tab==='Links');
+  if(tab==='Links'){drawLinks(q);mark();return}
+  const slots=items.filter(i=>(tab==='All'?i.cat!=='Links':i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',shown(i));b.style.animationDelay=Math.min(n,16)*25+'ms';
     if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(pix(i.cat,32));
     b.append(el('small',{textContent:shown(i)}));return b});
@@ -188,7 +190,7 @@ function mark(){
 async function exportPicked(){
   const used=new Set();
   const files=chosen().map(i=>{
-    let name=i.name||'file';
+    let name=i.cat==='Links'?(i.nick||'link').replace(/[\\/:*?"<>|]/g,'-'):i.name||'file';
     if(!i.blob&&!name.endsWith('.txt'))name+='.txt';
     const dot=name.lastIndexOf('.'),base=dot>0?name.slice(0,dot):name,ext=dot>0?name.slice(dot):'';
     for(let n=2;used.has(name.toLowerCase());n++)name=base+' ('+n+')'+ext;
@@ -208,7 +210,7 @@ async function deletePicked(){
 $('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
 function view(i){
   const d=$('#dlg'),name=el('input',{value:i.blob?i.nick||'':i.name,placeholder:i.blob?'Nickname':'Name',ariaLabel:i.blob?'Nickname':'Name'}),original=i.blob?el('p',{className:'original',textContent:'Original: '+i.name}):'',cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
-  cat.append(...cats.slice(1).map(c=>el('option',{textContent:c})));cat.value=i.cat;
+  cat.append(...cats.slice(1).filter(c=>c!=='Links').map(c=>el('option',{textContent:c})));cat.value=i.cat;
   let media,text,u;
   if(i.blob){
     u=URL.createObjectURL(i.blob);const t=i.blob.type;
@@ -401,4 +403,43 @@ function addListen(i,video,msg){
     }catch(x){b.disabled=false;msg.textContent='Could not get the sound from this video.'}
   }});
   b.style.cssText='width:100%;margin-top:8px';video.after(b);
+}
+
+// Links: long bars in their own tab, never shown under All
+function webAddress(v){
+  v=v.trim();if(!v||/\s/.test(v))return '';
+  try{const u=new URL(/^[a-z][a-z0-9+.-]*:/i.test(v)?v:'https://'+v);return /^https?:$/.test(u.protocol)&&u.hostname.includes('.')?u.href:''}catch(x){return ''}
+}
+const linkName=i=>i.nick||i.name.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'');
+function drawLinks(q){
+  const add=el('button',{className:'addlink',textContent:'+ Add link',onclick:()=>editLink({id:newId(),cat:'Links',name:'',text:'',nick:''})});
+  const rows=items.filter(i=>i.cat==='Links'&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).flatMap(i=>{
+    const open=el('button',{className:'slot linkrow',onclick:()=>{
+      if(held)return;if(picked.size)return toggle(i.id);
+      const url=webAddress(i.name);
+      if(url)el('a',{href:url,target:'_blank',rel:'noopener noreferrer'}).click();else say('That link is not a web address.');
+    }});
+    open.dataset.id=i.id;holdable(open,i.id);open.append(el('b',{textContent:linkName(i)}),el('span',{textContent:i.name}));
+    return[open,el('button',{className:'editlink',textContent:'Edit',ariaLabel:'Edit '+linkName(i),onclick:()=>editLink(i)})];
+  });
+  $('#grid').replaceChildren(add,...rows);
+}
+function editLink(i){
+  const d=$('#dlg'),url=el('input',{value:i.name,placeholder:'Paste the link',ariaLabel:'Link',inputMode:'url',autocapitalize:'off',spellcheck:false}),
+    nick=el('input',{value:i.nick||'',placeholder:'Nickname (optional)',ariaLabel:'Nickname'}),msg=el('p',{role:'status'});
+  const close=()=>{d.close();d.replaceChildren()};
+  const save=el('button',{textContent:'Save',onclick:async()=>{
+    const address=webAddress(url.value);if(!address){msg.textContent='Enter a web address, like youtube.com';return}
+    try{await write(s=>s.put({id:i.id,cat:'Links',name:address,text:address,nick:nick.value.trim()}));close();tab='Links';load()}
+    catch(x){msg.textContent='Could not save the link.'}
+  }});
+  const row=el('div',{className:'row'});row.append(save);
+  if(i.name){
+    let sure=false;const del=el('button',{textContent:'Delete',onclick:async()=>{
+      if(!sure){sure=true;del.textContent='Sure?';return}
+      try{await write(s=>s.delete(i.id));close();load()}catch(x){msg.textContent='Could not delete.'}
+    }});row.append(del);
+  }
+  row.append(el('button',{textContent:'Close',autofocus:true,onclick:close}));
+  d.oncancel=null;d.replaceChildren(url,nick,row,msg);d.showModal();
 }
