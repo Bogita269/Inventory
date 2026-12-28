@@ -14,6 +14,7 @@ function sound(notes){
   if(navigator.vibrate)navigator.vibrate(12);
   if(muted)return;
   try{
+    try{if(navigator.audioSession&&!document.querySelector('audio,video'))navigator.audioSession.type='ambient'}catch(x){}
     if(ac&&ac.state!=='running'){ac.close().catch(()=>{});ac=null}
     ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();
     notes.forEach((f,n)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+n*.07;o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.1)});
@@ -21,7 +22,7 @@ function sound(notes){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,.btn');
-  if(b&&b.id==='intro')return;
+  if(b&&(b.id==='intro'||b.id==='mute'))return;
   if(!b||e.target.tagName==='INPUT')return;
   const t=b.textContent;
   sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='backup'?[392,523,659]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
@@ -118,7 +119,7 @@ $('#restore').onchange=async e=>{
   load();setTimeout(()=>say('Restored '+good.length+' items.'+(bad?' Skipped '+bad+' damaged.':'')),150);
 };
 $('#search').oninput=()=>draw();
-$('#mute').onclick=()=>{muted=!muted;$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
+$('#mute').onclick=()=>{muted=!muted;try{localStorage.setItem('muted',muted?'1':'')}catch(e){}if(muted&&ac){ac.close().catch(()=>{});ac=null}$('#mute').innerHTML=muted?'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path fill="#f2685f" d="M7 3h1v1H7zM8 4h1v1H8zM9 5h1v1H9zM10 6h1v1h-1zM10 3h1v1h-1zM9 4h1v1H9zM8 5h1v1H8zM7 6h1v1H7z"/></svg>':'<svg viewBox="0 0 12 10" width="30" height="25" shape-rendering="crispEdges" fill="#ffd45c" aria-hidden="true"><path d="M0 3h3v4H0zM3 2h1v6H3zM4 1h1v8H4zM5 0h1v10H5z"/><path d="M7 3h1v4H7zM9 1h1v2H9zM10 3h1v4h-1zM9 7h1v2H9z"/></svg>'};
 // Add files: offer new names first, or keep the originals
 function askNames(files){
   return new Promise(done=>{
@@ -443,3 +444,6 @@ function editLink(i){
   row.append(el('button',{textContent:'Close',autofocus:true,onclick:close}));
   d.oncancel=null;d.replaceChildren(url,nick,row,msg);d.showModal();
 }
+
+// remember the speaker setting, so a muted app never touches audio and music keeps playing
+try{if(localStorage.getItem('muted')){muted=false;$('#mute').click()}}catch(e){}

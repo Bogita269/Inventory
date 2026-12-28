@@ -132,7 +132,8 @@ mix();
 try{const O=window.OfflineAudioContext||window.webkitOfflineAudioContext,dec=new O(1,1,44100);fetch('chest.m4a').then(r=>r.arrayBuffer()).then(b=>dec.decodeAudioData(b,d=>buf=d,()=>{})).catch(()=>{})}catch(e){}
 const open=e=>{
   e.stopPropagation();if(e.cancelable)e.preventDefault();if(done)return;done=true;
-  if(buf)try{mix();ctx=new AC();ctx.resume();const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start()}catch(x){}
+  let off=false;try{off=!!localStorage.getItem('muted')}catch(x){}
+  if(buf&&!off)try{mix();ctx=new AC();ctx.resume();const s=ctx.createBufferSource();s.buffer=buf;s.connect(ctx.destination);s.start()}catch(x){}
   box.classList.add('open');setTimeout(()=>{box.remove();if(ctx)setTimeout(()=>ctx.close().catch(()=>{}),600)},580);
 };
 box.addEventListener('touchend',open,{passive:false});box.addEventListener('click',open)})();
