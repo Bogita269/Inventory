@@ -21,6 +21,7 @@ function sound(notes){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,.btn');
+  if(b&&b.id==='intro')return;
   if(!b||e.target.tagName==='INPUT')return;
   const t=b.textContent;
   sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='backup'?[392,523,659]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
