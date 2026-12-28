@@ -41,7 +41,7 @@ function draw(){
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
-  $('#grid').classList.toggle('linklist',tab==='Links');
+  $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links');
   if(tab==='Links'){drawLinks(q);mark();return}
   const slots=items.filter(i=>(tab==='All'?i.cat!=='Links':i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',shown(i));b.style.animationDelay=Math.min(n,16)*25+'ms';
@@ -55,7 +55,7 @@ const newId=()=>Date.now()+'-'+Math.random().toString(36).slice(2);
 $('#more').onclick=()=>{extra+=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
 $('#less').onclick=()=>{
   if(extra<=0){say('Already at the starting 20 slots.');return}
-  const need=Math.max(0,Math.ceil((items.length-20)/4)*4);
+  const need=Math.max(0,Math.ceil((items.filter(i=>i.cat!=='Links').length-20)/4)*4);
   if(extra-4<need){say('Those slots are in use. Delete or move items first.');return}
   extra-=4;try{localStorage.setItem('extraSlots',extra)}catch(e){}draw()};
 
