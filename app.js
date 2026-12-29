@@ -141,13 +141,19 @@ function askNames(files){
 $('#file').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
   picked.clear();mark();
+  // Videos: ask sound or video first, before any nicknames
+  const toSound=[];
+  for(const [n,f] of files.entries())if(f.type.startsWith('video/')){
+    toSound[n]=await askSound(f.name);
+    if(toSound[n]===null)return;
+  }
   const names=await askNames(files);if(!names)return;
   let failed=0;const noSound=[];
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
   for(const [n,f] of files.entries()){
     say('Saving '+(names[n]||f.name)+'…');
     let blob=f,title=f.name;
-    if(f.type.startsWith('video/')&&await askSound(title)){
+    if(toSound[n]){
       say('Converting '+title+'…');
       try{blob=await toM4a(f);title=title.replace(/\.(mp4|mov|m4v)$/i,'')+'.m4a'}catch(x){noSound.push(x.message)}
     }
@@ -308,9 +314,10 @@ function askSound(title){return new Promise(done=>{
   const d=$('#dlg'),end=v=>{d.close();d.replaceChildren();done(v)};
   const row=el('div',{className:'row'});
   row.append(el('button',{textContent:'Convert to sound',onclick:()=>end(true)}),el('button',{textContent:'Keep video',autofocus:true,onclick:()=>end(false)}));
-  d.oncancel=e=>{e.preventDefault();end(false)};
+  d.oncancel=e=>{e.preventDefault();end(null)};
   row.classList.add('soundchoice');
-  d.replaceChildren(el('p',{className:'soundfile',textContent:title}),el('p',{className:'soundask',textContent:'Convert to M4A sound, or keep the MP4/MOV video?'}),row);d.showModal();
+  const cancel=el('button',{textContent:'Cancel',onclick:()=>end(null)});cancel.style.cssText='width:100%;margin-top:10px';
+  d.replaceChildren(el('p',{className:'soundfile',textContent:title}),el('p',{className:'soundask',textContent:'Convert to M4A sound, or keep the MP4/MOV video?'}),row,cancel);d.showModal();
 })}
 
 // iPhone can stall when playing straight from storage, so load the sound into memory first
