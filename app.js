@@ -22,7 +22,7 @@ function sound(notes){
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,.btn');
-  if(b&&(b.id==='intro'||b.id==='mute'))return;
+  if(b&&(b.id==='intro'||b.id==='mute'||b.id==='closeapp'))return;
   if(!b||e.target.tagName==='INPUT')return;
   const t=b.textContent;
   sound(b.closest('nav')?[440,554]:b.classList.contains('slot')?[330,495]:b.id==='backup'?[392,523,659]:b.id==='more'?[262,330,392,523]:b.id==='less'?[523,392,330,262]:b.id==='note'?[587,740]:b.classList.contains('btn')?[392,523]:t==='Close'?[330,196]:t==='Export'?[494,659,988]:t==='Delete'?[175,131]:[220]);
@@ -42,8 +42,9 @@ function draw(){
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c==='Docs'?'Files':c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
-  $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links');
+  $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links'||tab==='Notes');$('#grid').classList.toggle('linklist',tab==='Links'||tab==='Notes');
   if(tab==='Links'){drawLinks(q);mark();return}
+  if(tab==='Notes'){drawNotes(q);mark();return}
   const slots=items.filter(i=>(tab==='All'?i.cat!=='Links':i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',shown(i));b.style.animationDelay=Math.min(n,16)*25+'ms';
     if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(pix(i.cat,32));
@@ -214,7 +215,7 @@ async function deletePicked(){
   try{await write(s=>ids.forEach(id=>s.delete(id)));sound([200,120]);picked.clear();mark();load()}
   catch(x){count.textContent='Could not delete.'}
 }
-$('#note').onclick=()=>view({id:newId(),name:'New note',cat:'Notes',text:''});
+$('#closeapp').onclick=()=>window.closeChest();
 function view(i){
   const d=$('#dlg'),name=el('input',{value:i.blob?i.nick||'':i.name,placeholder:i.blob?'Nickname':'Name',ariaLabel:i.blob?'Nickname':'Name'}),original=i.blob?el('p',{className:'original',textContent:'Original: '+i.name}):'',cat=el('select',{ariaLabel:'Category'}),msg=el('p',{role:'status'});
   cat.append(...cats.slice(1).filter(c=>c!=='Links').map(c=>el('option',{value:c,textContent:c==='Docs'?'Files':c})));cat.value=i.cat;
@@ -455,3 +456,17 @@ function editLink(i){
 
 // remember the speaker setting, so a muted app never touches audio and music keeps playing
 try{if(localStorage.getItem('muted')){muted=false;$('#mute').click()}}catch(e){}
+
+// Notes: the same long bars as Links
+function drawNotes(q){
+  const add=el('button',{className:'addlink addnote',onclick:()=>view({id:newId(),name:'New note',cat:'Notes',text:''})});
+  const icon=pix('Notes',32);icon.style.cssText='width:30px;height:30px;object-fit:contain';
+  add.append(el('span',{textContent:'+ Add note'}),icon);
+  const rows=items.filter(i=>i.cat==='Notes'&&(i.name+' '+(i.nick||'')+' '+(i.text||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map(i=>{
+    const b=el('button',{className:'slot linkrow noterow',onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});
+    b.dataset.id=i.id;holdable(b,i.id);
+    b.append(el('b',{textContent:shown(i)}),el('span',{textContent:i.blob?i.name:(i.text||'').trim().split('\n')[0]||'Empty note'}));
+    return b;
+  });
+  $('#grid').replaceChildren(add,...rows);
+}
