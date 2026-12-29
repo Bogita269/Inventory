@@ -127,9 +127,23 @@ dialog .soundask{margin:0 0 12px;font-size:21px;line-height:1.35;text-align:cent
 #intro.closing i{background-image:none}
 #intro.closing i::after{opacity:1}
 #intro.shut i{animation:shut-chest .3s steps(4)}
-@keyframes shut-chest{0%{translate:0 -12px}50%{translate:0 8px}100%{translate:0 0}}
+@keyframes shut-chest{0%{translate:0 0}40%{translate:0 6px}100%{translate:0 0}}
 body.links #grid .noterow{grid-column:1/-1}
 body.links #grid .addnote{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:6px}
+/* the label keeps its space, so the chest never jumps */
+#intro b{display:block;min-height:1.6em;line-height:1.6}
+#intro b.fade{animation:fade-in .35s ease-out both}
+@keyframes fade-in{from{opacity:0;translate:0 6px}}
+/* Notes: small journal pages on green leather */
+body.notes .row:has(#more){display:none}
+body.notes .panel{background:repeating-linear-gradient(45deg,#0000 0 6px,#0002 6px 8px),#2f4a38;border-color:#132016;outline-color:#c9a45c}
+#grid.notegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#grid.notegrid .addnote{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:8px;padding:7px;background:#203426;border:2px dashed #c9a45c;box-shadow:none;color:#f4e3b5;font-size:15px}
+#grid.notegrid .slot.notecard{aspect-ratio:auto;height:92px;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4px;padding:11px 9px 6px;text-align:left;border:0;background:linear-gradient(#a8392c,#a8392c) top 3px center/8px 8px no-repeat,linear-gradient(225deg,#2f4a38 0 8px,#c7a970 8px 15px,#0000 15px),repeating-linear-gradient(#0000 0 15px,#8a6a3a33 15px 16px),#f1dfb0;box-shadow:0 4px 0 #0007;color:#3a2410;text-shadow:none}
+#grid.notegrid .slot.notecard::before{display:none}
+#grid.notegrid .notecard b{font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#grid.notegrid .notecard span{font-size:12px;line-height:16px;opacity:.8;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow-wrap:anywhere}
+#grid.notegrid .slot.notecard.picked{outline:3px solid #ffd45c}
 </style>
 </head>
 <body>
@@ -147,14 +161,14 @@ const play=n=>{let off=false;try{off=!!localStorage.getItem('muted')}catch(x){}
 const open=e=>{
   e.stopPropagation();if(e.cancelable)e.preventDefault();if(busy)return;busy=true;
   play('chest');box.classList.remove('shut');box.classList.add('open');
-  setTimeout(()=>{box.remove();box.classList.remove('open');label.textContent='Tap to open';busy=false},580);
+  setTimeout(()=>{box.remove();box.classList.remove('open');label.classList.remove('fade');label.textContent='Tap to open';busy=false},580);
 };
 window.closeChest=()=>{
-  if(busy)return;busy=true;play('close');label.textContent='';
+  if(busy)return;busy=true;play('close');label.textContent='';label.classList.remove('fade');
   box.classList.add('closing');document.body.prepend(box);
   setTimeout(()=>{box.classList.remove('closing');box.classList.add('shut')},180);
   // a web app usually cannot close itself, so ask for a swipe if it is still here
-  setTimeout(()=>{window.close();label.textContent='Swipe up to leave';busy=false},800);
+  setTimeout(()=>{window.close();label.textContent='Swipe up to leave';label.classList.add('fade');busy=false},450);
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&box.isConnected&&!busy)label.textContent='Tap to open'});
 box.addEventListener('touchend',open,{passive:false});box.addEventListener('click',open)})();

@@ -42,7 +42,7 @@ function draw(){
   say(items.length+' items, '+mb.toFixed(1)+' MB saved');
   $('#tabs').replaceChildren(...cats.map(c=>{const b=el('button',{textContent:c==='Docs'?'Files':c,onclick:()=>{tab=c;draw()}});b.setAttribute('aria-pressed',c===tab);return b}));
   const q=$('#search').value.toLowerCase();
-  $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links'||tab==='Notes');$('#grid').classList.toggle('linklist',tab==='Links'||tab==='Notes');
+  $('#grid').classList.toggle('linklist',tab==='Links');document.body.classList.toggle('links',tab==='Links');document.body.classList.toggle('notes',tab==='Notes');$('#grid').classList.toggle('linklist',tab==='Links');$('#grid').classList.toggle('notegrid',tab==='Notes');
   if(tab==='Links'){drawLinks(q);mark();return}
   if(tab==='Notes'){drawNotes(q);mark();return}
   const slots=items.filter(i=>(tab==='All'?i.cat!=='Links':i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
@@ -459,11 +459,11 @@ try{if(localStorage.getItem('muted')){muted=false;$('#mute').click()}}catch(e){}
 
 // Notes: the same long bars as Links
 function drawNotes(q){
-  const add=el('button',{className:'addlink addnote',onclick:()=>view({id:newId(),name:'New note',cat:'Notes',text:''})});
-  const icon=pix('Notes',32);icon.style.cssText='width:30px;height:30px;object-fit:contain';
-  add.append(el('span',{textContent:'+ Add note'}),icon);
+  const add=el('button',{className:'addnote',onclick:()=>view({id:newId(),name:'New note',cat:'Notes',text:''})});
+  const icon=pix('Notes',20);icon.style.cssText='width:20px;height:20px;object-fit:contain';
+  add.append(icon,el('span',{textContent:'+ New page'}));
   const rows=items.filter(i=>i.cat==='Notes'&&(i.name+' '+(i.nick||'')+' '+(i.text||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map(i=>{
-    const b=el('button',{className:'slot linkrow noterow',onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});
+    const b=el('button',{className:'slot notecard',onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});
     b.dataset.id=i.id;holdable(b,i.id);
     b.append(el('b',{textContent:shown(i)}),el('span',{textContent:i.blob?i.name:(i.text||'').trim().split('\n')[0]||'Empty note'}));
     return b;
