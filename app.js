@@ -47,7 +47,7 @@ function draw(){
   if(tab==='Notes'){drawNotes(q);mark();return}
   const slots=items.filter(i=>(tab==='All'?i.cat!=='Links':i.cat===tab)&&(i.name+' '+(i.nick||'')).toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id)).map((i,n)=>{
     const b=el('button',{className:'slot '+i.cat,onclick:()=>{if(held)return;picked.size?toggle(i.id):view(i)}});b.dataset.id=i.id;holdable(b,i.id);b.setAttribute('aria-label',shown(i));b.style.animationDelay=Math.min(n,16)*25+'ms';
-    if(i.blob&&i.blob.type.startsWith('image/')){const u=URL.createObjectURL(i.blob);urls.push(u);b.append(el('img',{src:u,alt:'',loading:'lazy'}))}else b.append(pix(i.cat,32));
+    if(i.blob&&i.blob.type.startsWith('image/')){b.append(thumb(i))}else b.append(pix(i.cat,32));
     b.append(el('small',{textContent:shown(i)}));return b});
   while(slots.length<20+extra||slots.length%4)slots.push(el('div',{className:'slot'}));
   $('#grid').replaceChildren(...slots);
@@ -227,8 +227,9 @@ function view(i){
   const close=()=>{d.close();d.replaceChildren();if(u)setTimeout(()=>URL.revokeObjectURL(u),2000)};
   const btn=(l,fn)=>el('button',{textContent:l,onclick:fn});
   const save=btn('Save',async()=>{
+    if(save.disabled)return;save.disabled=del.disabled=true;msg.textContent='Saving…';await new Promise(r=>setTimeout(r,30));
     const item={...i,cat:cat.value};if(i.blob)item.nick=name.value.trim();else item.name=name.value.trim()||'Untitled';if(text)item.text=text.value;
-    try{if(item.blob)item.blob=new Blob([await item.blob.arrayBuffer()],{type:item.blob.type});await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){msg.textContent='Not saved. Storage may be full.'}
+    try{if(item.blob)item.blob=new Blob([await item.blob.arrayBuffer()],{type:item.blob.type});await write(s=>s.put(item));sound([523,784]);close();load()}catch(x){save.disabled=del.disabled=false;msg.textContent='Not saved. Storage may be full.'}
   });
   const exp=btn('Export',async()=>{
     let fname=i.blob?i.name:name.value.trim()||'file';
@@ -469,4 +470,25 @@ function drawNotes(q){
     return b;
   });
   $('#grid').replaceChildren(add,...rows);
+}
+
+// Small copies of photos for the slots: made once, one at a time, then reused
+const thumbs=new Map();let thumbLine=Promise.resolve();
+function thumb(i){
+  const key=i.id+':'+i.blob.size,img=el('img',{alt:'',decoding:'async'});
+  let t=thumbs.get(key);
+  if(!t){t=thumbLine.then(()=>makeThumb(i.blob));thumbLine=t.catch(()=>{});thumbs.set(key,t)}
+  t.then(url=>img.src=url).catch(()=>thumbs.delete(key));
+  return img;
+}
+async function makeThumb(blob){
+  const url=URL.createObjectURL(blob),full=new Image();
+  try{
+    full.src=url;await full.decode();
+    const k=Math.min(1,256/Math.min(full.naturalWidth,full.naturalHeight)),c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(full.naturalWidth*k));c.height=Math.max(1,Math.round(full.naturalHeight*k));
+    c.getContext('2d').drawImage(full,0,0,c.width,c.height);
+    const small=await new Promise(r=>c.toBlob(r,'image/png'));if(!small)return url;
+    URL.revokeObjectURL(url);return URL.createObjectURL(small);
+  }catch(e){return url}
 }
